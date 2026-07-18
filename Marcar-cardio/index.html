@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agendamento Médico - Cardiologia</title>
+    <!-- Tailwind CSS para um visual limpo e responsivo sem arquivos extras -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        /* Estilos focados em acessibilidade e idosos */
+        body { font-family: system-ui, -apple-system, sans-serif; font-size: 18px; }
+        .btn-large { min-height: 64px; font-size: 1.25rem; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-900 flex flex-col min-h-screen">
+
+    <!-- Cabeçalho Simples -->
+    <header class="bg-blue-600 text-white text-center py-6 shadow-md">
+        <h1 class="text-2xl font-bold">Consultório de Cardiologia</h1>
+        <p class="text-sm opacity-90 mt-1">Agendamento Fácil e Rápido</p>
+    </header>
+
+    <!-- Conteúdo Principal -->
+    <main class="flex-grow container mx-auto px-4 py-6 max-w-md">
+        
+        <!-- ETAPA 1: Selecionar Serviço -->
+        <div id="step-1" class="step-container space-y-6">
+            <h2 class="text-xl font-semibold text-center text-gray-700 mb-4">O que você deseja marcar?</h2>
+            <button onclick="selectService('Consulta Cardiológica')" class="btn-large w-full bg-white border-2 border-blue-500 text-blue-700 font-bold py-4 px-6 rounded-2xl shadow-sm active:bg-blue-50 transition flex items-center justify-between">
+                <span>❤️ Consulta</span>
+                <span>➔</span>
+            </button>
+            <button onclick="selectService('Exame (Eletrocardiograma)')" class="btn-large w-full bg-white border-2 border-blue-500 text-blue-700 font-bold py-4 px-6 rounded-2xl shadow-sm active:bg-blue-50 transition flex items-center justify-between">
+                <span>📊 Exame (Eletro)</span>
+                <span>➔</span>
+            </button>
+        </div>
+
+        <!-- ETAPA 2: Selecionar Dia e Horário -->
+        <div id="step-2" class="step-container hidden space-y-6">
+            <h2 class="text-xl font-semibold text-center text-gray-700 mb-2">Escolha o melhor dia:</h2>
+            <input type="date" id="appointment-date" onchange="enableHours()" class="w-full p-4 border-2 border-gray-300 rounded-xl text-center text-lg font-medium bg-white focus:border-blue-500 focus:outline-none">
+            
+            <div id="hours-section" class="hidden">
+                <h2 class="text-xl font-semibold text-center text-gray-700 my-4">Escolha o horário:</h2>
+                <div class="grid grid-cols-2 gap-3" id="hours-grid">
+                    <!-- Gerado via JavaScript para facilitar manutenção -->
+                </div>
+            </div>
+            
+            <button onclick="prevStep(1)" class="w-full text-gray-500 font-medium py-2 mt-4 text-center">← Voltar</button>
+        </div>
+
+        <!-- ETAPA 3: Dados Pessoais -->
+        <div id="step-3" class="step-container hidden space-y-4">
+            <h2 class="text-xl font-semibold text-center text-gray-700 mb-4">Para quem é o agendamento?</h2>
+            <div>
+                <label class="block text-sm font-bold text-gray-600 mb-1">Nome Completo:</label>
+                <input type="text" id="patient-name" placeholder="Ex: Maria Silva" class="w-full p-4 border-2 border-gray-300 rounded-xl text-lg bg-white">
+            </div>
+            <div>
+                <label class="block text-sm font-bold text-gray-600 mb-1">Telefone / WhatsApp:</label>
+                <input type="tel" id="patient-phone" placeholder="Ex: (11) 99999-9999" class="w-full p-4 border-2 border-gray-300 rounded-xl text-lg bg-white">
+            </div>
+            
+            <button onclick="saveAppointment()" id="btn-submit" class="btn-large w-full bg-green-600 text-white font-bold py-4 rounded-2xl shadow-md active:bg-green-700 transition mt-6">
+                Confirmar Agendamento 👍
+            </button>
+            <button onclick="prevStep(2)" class="w-full text-gray-500 font-medium py-2 text-center">← Voltar</button>
+        </div>
+
+        <!-- ETAPA FINAL: Sucesso -->
+        <div id="step-success" class="step-container hidden text-center space-y-6 py-8">
+            <div class="text-6xl text-green-500">✅</div>
+            <h2 class="text-2xl font-bold text-green-700">Tudo Certo!</h2>
+            <p class="text-gray-600 text-lg">Seu agendamento foi realizado com sucesso no consultório.</p>
+            <div class="bg-white p-4 rounded-xl border border-gray-200 shadow-sm text-left text-sm space-y-1" id="summary-card"></div>
+            <p class="text-sm text-gray-500">Você pode fechar esta página agora.</p>
+        </div>
+
+    </main>
+
+    <!-- Firebase SDKs Obrigatórios (Versão Modular mais recente v10+) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getFirestore, collection, addDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        // CONFIGURAÇÃO DO FIREBASE (Substitua pelos dados do seu console do Firebase)
+        const firebaseConfig = {
+            apiKey: "SUA_API_KEY",
+            authDomain: "SEU_PROJETO.firebaseapp.com",
+            projectId: "SEU_PROJETO",
+            storageBucket: "SEU_PROJETO.appspot.com",
+            messagingSenderId: "SEU_SENDER_ID",
+            appId: "SEU_APP_ID"
+        };
+
+        // Inicializa o Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        // Estado do Agendamento
+        let appointmentData = { service: '', date: '', time: '', name: '', phone: '' };
+
+        // Navegação das etapas
+        window.selectService = function(service) {
+            appointmentData.service = service;
+            goToStep(2);
+            setupDatePicker();
+        }
+
+        function goToStep(step) {
+            document.querySelectorAll('.step-container').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`step-${step}`).classList.remove('hidden');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        window.prevStep = function(step) { goToStep(step); }
+
+        // Configura o calendário para não permitir datas passadas
+        function setupDatePicker() {
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('appointment-date').min = today;
+        }
+
+        window.enableHours = function() {
+            appointmentData.date = document.getElementById('appointment-date').value;
+            if(!appointmentData.date) return;
+
+            const hours = ['08:00', '09:00', '10:00', '11:00', '14:00', '15:00', '16:00', '17:00'];
+            const grid = document.getElementById('hours-grid');
+            grid.innerHTML = '';
+
+            hours.forEach(hr => {
+                const btn = document.createElement('button');
+                btn.className = "p-4 bg-white border-2 border-gray-200 font-semibold rounded-xl text-center active:border-blue-500 active:bg-blue-50";
+                btn.innerText = hr;
+                btn.onclick = () => selectTime(hr);
+                grid.appendChild(btn);
+            });
+
+            document.getElementById('hours-section').classList.remove('hidden');
+        }
+
+        function selectTime(time) {
+            appointmentData.time = time;
+            goToStep(3);
+        }
+
+        // Salva os dados direto no Banco de Dados
+        window.saveAppointment = async function() {
+            const name = document.getElementById('patient-name').value.trim();
+            const phone = document.getElementById('patient-phone').value.trim();
+            const btnSubmit = document.getElementById('btn-submit');
+
+            if (!name || !phone) {
+                alert('Por favor, preencha o Nome e o Telefone.');
+                return;
+            }
+
+            appointmentData.name = name;
+            appointmentData.phone = phone;
+            btnSubmit.disabled = true;
+            btnSubmit.innerText = "Salvando...";
+
+            try {
+                // Envia para a coleção "agendamentos" no Firebase Firestore
+                await addDoc(collection(db, "agendamentos"), {
+                    ...appointmentData,
+                    createdAt: new Date().toISOString()
+                });
+
+                // Exibe o resumo na tela de sucesso
+                document.getElementById('summary-card').innerHTML = `
+                    <p><strong>Procedimento:</strong> ${appointmentData.service}</p>
+                    <p><strong>Data:</strong> ${appointmentData.date.split('-').reverse().join('/')}</p>
+                    <p><strong>Horário:</strong> ${appointmentData.time}</p>
+                    <p><strong>Paciente:</strong> ${appointmentData.name}</p>
+                `;
+                
+                goToStep('success');
+
+            } catch (error) {
+                console.error("Erro ao salvar:", error);
+                alert("Ocorreu um erro ao salvar o agendamento. Tente novamente.");
+                btnSubmit.disabled = false;
+                btnSubmit.innerText = "Confirmar Agendamento 👍";
+            }
+        }
+    </script>
+</body>
+</html>
